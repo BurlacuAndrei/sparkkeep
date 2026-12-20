@@ -1184,15 +1184,41 @@ func TestPromptFor_TriageNoiseGateRules(t *testing.T) {
 		t.Errorf("prompt schema missing \"discard_reason\"")
 	}
 
-	// Rules contain Noise Gate rule
-	if !strings.Contains(prompt, "Triage Noise Gate: If the captured content is purely engagement bait, discussion farming (e.g. 'thoughts?', 'agree or disagree?', 'which is better?'), follower/comment gates ('comment X to get link'), or promotional hype with zero technical or factual substance, set \"discarded\": true with a brief \"discard_reason\", and return an empty \"cards\": [] array.") {
-		t.Errorf("prompt missing Triage Noise Gate rule")
+	// Rules contain bias-to-keep Noise Gate rule
+	biasToKeep := `Triage Noise Gate (bias to keep): Engagement bait, discussion farming (e.g. 'thoughts?', 'agree or disagree?', 'which is better?'), follower/comment gates ('comment X to get link'), and promotional hype are framing, not content — they appear in single posts and multi-slide carousels (e.g. marked with [Slide X of Y]) alike. Bias to KEEP: extract the substantive ideas and ignore the bait framing around them.`
+	if !strings.Contains(prompt, biasToKeep) {
+		t.Errorf("prompt missing bias-to-keep Triage Noise Gate rule")
 	}
 
-	// Contains multi-slide guidance
-	multiSlideGuidance := "In multi-slide or carousel captures (e.g. marked with [Slide X of Y]), the first slide (cover hook) and final slide/caption are frequently promotional hooks, discussion farming, or follower/comment gates (e.g., 'comment X to get links', 'follow for more'). Do NOT discard the capture if the middle slides contain concrete tools, technical architectures, actionable code, or substantive takeaways."
-	if !strings.Contains(prompt, multiSlideGuidance) {
-		t.Errorf("prompt missing multi-slide guidance: %s", prompt)
+	// Discard only on ENTIRE capture verifiably free of substance
+	onlyWhenEntire := `Set "discarded": true ONLY when the ENTIRE capture — all slides, captions, and text — is verifiably free of tools, technical architecture, actionable code, and substantive takeaways.`
+	if !strings.Contains(prompt, onlyWhenEntire) {
+		t.Errorf("prompt missing discard-only-on-entire-capture rule")
+	}
+
+	// When in doubt: keep with promo signal + low worthiness
+	downgradePath := `When in doubt, keep the capture: set "signals.promo": true plus "worthiness": {"level": "low", "reason": ...} instead of discarding.`
+	if !strings.Contains(prompt, downgradePath) {
+		t.Errorf("prompt missing keep-and-downgrade path")
+	}
+
+	// discard_reason must quote evidence
+	quoteRequirement := `If discarding, return an empty "cards": [] array and a "discard_reason" that QUOTES the specific evidence from the capture proving substance is absent.`
+	if !strings.Contains(prompt, quoteRequirement) {
+		t.Errorf("prompt missing evidence-quote requirement for discard_reason")
+	}
+
+	// Old hard-discard-only wording must be gone
+	if strings.Contains(prompt, `set "discarded": true with a brief "discard_reason", and return an empty "cards": [] array.`) {
+		t.Errorf("prompt still contains legacy hard-discard-only noise gate wording")
+	}
+	if strings.Contains(prompt, "Only set 'discarded': true if ALL slides, captions, and text lack technical or factual substance.") {
+		t.Errorf("prompt still contains legacy multi-slide-only discard condition")
+	}
+
+	// Multi-slide carve-out extended to all captures
+	if !strings.Contains(prompt, "they appear in single posts and multi-slide carousels (e.g. marked with [Slide X of Y]) alike") {
+		t.Errorf("prompt missing all-captures bait-framing guidance")
 	}
 
 	// Multi-slide digest up to 5000 characters is preserved
